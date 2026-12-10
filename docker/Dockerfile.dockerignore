@@ -1,0 +1,16 @@
+# Used by BuildKit for docker/Dockerfile (kept here instead of a root
+# .dockerignore so nothing is added to upstream's files).
+**/.git
+**/.venv
+**/__pycache__
+**/*.py[cod]
+**/target
+**/build
+**/dist
+**/.env
+**/.env.*
+docker/compose.yaml
+docker/README.md
+docker/api/tests
+tests
+.github

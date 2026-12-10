@@ -1,0 +1,67 @@
+# Docker image with the HTTP API (docker/). Lives in its own file so syncing
+# this fork with upstream gamdl never touches it.
+name: Docker API
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install "pyyaml>=6,<7"
+      - name: Run API tests
+        run: python -m unittest discover -s docker/api/tests -t docker/api -v
+
+  image:
+    needs: api-tests
+    # Branch pushes other than the default branch are covered by their pull request.
+    if: github.event_name != 'push' || github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read gamdl version
+        id: version
+        run: echo "gamdl=$(sed -n 's/^version = "\(.*\)"/\1/p' pyproject.toml | head -1)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/metadata-action@v6
+        id: meta
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/gamdl-docker
+          # default branch -> latest and the gamdl version (e.g. 4.1.3), PR #N -> pr-N, plus sha-<short>
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.gamdl }},enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=ref,event=pr
+            type=sha
+      - uses: docker/login-action@v4
+        # PRs from forks can't push packages, so they only build.
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
