@@ -11,11 +11,16 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
 from . import __version__
-from .gamdl_config import auth_status, validate_input, validate_options
+from .gamdl_config import (
+    auth_status,
+    validate_cookies,
+    validate_input,
+    validate_options,
+)
 from .jobs import JobQueue, JobStore
 from .settings import Settings
 
-MAX_BODY = 64 * 1024
+MAX_BODY = 512 * 1024
 MAX_WAIT = 300
 JOB_PATH = re.compile(r"^/jobs/([0-9a-f]{32})$")
 
@@ -35,6 +40,8 @@ class App:
             "gamdl": self.gamdl_version,
             "auth": auth.as_dict(),
             "queue": self.queue.counts(),
+            # What this API accepts beyond a link: "cookies" = a cookies.txt per job.
+            "features": ["cookies"],
         }
 
 
@@ -144,6 +151,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             url = validate_input(body.get("url"))
             options = validate_options(body.get("options"))
+            cookies = validate_cookies(body.get("cookies"))
         except ValueError as exc:
             return self._error(HTTPStatus.BAD_REQUEST, str(exc))
         meta = body.get("meta") or {}
@@ -160,11 +168,11 @@ class Handler(BaseHTTPRequestHandler):
         wait = max(0.0, min(MAX_WAIT, wait))
 
         auth = auth_status(self.app.settings)
-        if not auth.ready:
+        if cookies is None and not auth.ready:
             # Refuse now, so a caller with other downloaders can try the next one.
             return self._error(HTTPStatus.SERVICE_UNAVAILABLE, auth.detail)
 
-        job, created = self.app.queue.submit(url, options, meta)
+        job, created = self.app.queue.submit(url, options, meta, cookies)
         if wait:
             self.app.queue.wait(job.id, wait)
         with self.app.store.lock:

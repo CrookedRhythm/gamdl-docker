@@ -75,10 +75,11 @@ All bodies are JSON. Errors are `{"ok": false, "error": "..."}` with a 4xx/5xx s
 ```json
 {"status": "ok", "version": "1.0.0", "gamdl": "4.1.3",
  "auth": {"mode": "cookies", "ready": true, "detail": "Using cookies from /config/cookies.txt"},
- "queue": {"queued": 0, "running": 1}}
+ "queue": {"queued": 0, "running": 1}, "features": ["cookies"]}
 ```
 
-`status` is `unconfigured` while no login is set up. `ready` only means credentials are present; Apple can
+`status` is `unconfigured` while no login is set up (jobs that send their own `cookies` still work).
+`features` lists optional request fields this version accepts (`cookies`). `ready` only means credentials are present; Apple can
 still reject them, which shows up as a failed job.
 
 ### `POST /jobs`
@@ -87,6 +88,7 @@ still reject them, which shows up as a failed job.
 {"url": "https://music.apple.com/us/album/never-gonna-give-you-up/1624945511",
  "options": {"songCodec": "alac", "artistAutoSelect": ["main-albums", "singles-eps"], "overwrite": false},
  "meta": {"requestId": "anything you like"},
+ "cookies": "# Netscape HTTP Cookie File\n.music.apple.com\tTRUE\t/\tTRUE\t0\tmedia-user-token\t…",
  "wait": 15}
 ```
 
@@ -94,11 +96,17 @@ still reject them, which shows up as a failed job.
   `isrc:CODE`. Anything else is refused, because gamdl reads other inputs as file paths.
 - `options` (optional): `songCodec` (a gamdl codec name), `artistAutoSelect`, `overwrite`.
 - `meta` (optional): stored with the job and returned as is.
+- `cookies` (optional): the text of an Apple Music `cookies.txt` (must contain `media-user-token`). The job
+  logs in with it instead of the server's login, so the server needs no login of its own. It's kept in a
+  private file (`/config/job-cookies/<id>.txt`, mode 600) until the job ends, then deleted; it's never
+  written to the job history or returned. Since cookies travel in the request, use HTTPS or a private
+  network between the caller and the API.
 - `wait` (optional, seconds, max 300): hold the answer until the job finishes or the time runs out. Handy
   for catching quick failures (bad link, rejected login) before telling a user the request went through.
 
 Answers `202` with `{"ok": true, "created": true, "job": {...}}`. If the same link is already queued or
-running, answers `200` with that job and `"created": false`. Answers `503` when no login is set up.
+running, answers `200` with that job and `"created": false`. Answers `503` when no login is set up and no
+`cookies` were sent.
 
 ### `GET /jobs/{id}`
 

@@ -12,6 +12,7 @@ import uuid
 from collections import deque
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Callable
 
 from .gamdl_config import AuthStatus, build_command, parse_summary
@@ -47,6 +48,8 @@ class Job:
     exitCode: int | None = None
     summary: dict[str, int] | None = None
     error: str | None = None
+    #: The caller sent its own cookies.txt (kept in its own 0600 file, never in jobs.json).
+    customCookies: bool = False
     log: list[str] = field(default_factory=list)
 
     def public(self, with_log: bool = True) -> dict[str, Any]:
@@ -167,15 +170,34 @@ class JobQueue:
         for proc in procs:
             _terminate(proc)
 
+    def cookies_file(self, job_id: str) -> Path:
+        return self.settings.data_dir / "job-cookies" / f"{job_id}.txt"
+
     def submit(
-        self, url: str, options: dict[str, Any], meta: dict[str, Any]
+        self,
+        url: str,
+        options: dict[str, Any],
+        meta: dict[str, Any],
+        cookies: str | None = None,
     ) -> tuple[Job, bool]:
         """Queues a download. A link that is already queued or running returns that job instead."""
         with self.cond:
             existing = self.store.find_active(url)
             if existing:
                 return existing, False
-            job = Job(id=uuid.uuid4().hex, url=url, options=options, meta=meta)
+            job = Job(
+                id=uuid.uuid4().hex,
+                url=url,
+                options=options,
+                meta=meta,
+                customCookies=cookies is not None,
+            )
+            if cookies is not None:
+                path = self.cookies_file(job.id)
+                path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    stream.write(cookies)
             self.store.add(job)
             self.pending.append(job.id)
             self.cond.notify()
@@ -226,6 +248,8 @@ class JobQueue:
         error: str | None = None,
         exit_code: int | None = None,
     ) -> None:
+        if job.customCookies:
+            self.cookies_file(job.id).unlink(missing_ok=True)
         job.status = status
         job.finishedAt = now()
         job.exitCode = exit_code
@@ -257,7 +281,20 @@ class JobQueue:
                     )
 
     def _run(self, job: Job) -> None:
-        auth = self.auth()
+        if job.customCookies:
+            path = self.cookies_file(job.id)
+            auth = (
+                AuthStatus(
+                    "cookies",
+                    True,
+                    "Using the cookies sent with this job",
+                    ("--auth-mode", "cookies", "--cookies-path", str(path)),
+                )
+                if path.is_file()
+                else AuthStatus(None, False, "The cookies sent with this job are gone.")
+            )
+        else:
+            auth = self.auth()
         if not auth.ready:
             with self.cond:
                 self._finish(job, FAILED, error=auth.detail)
@@ -310,6 +347,7 @@ class JobQueue:
                 if stripped.startswith(("✗", "Error:")):
                     last_error = stripped.lstrip("✗ ")
         code = proc.wait()
+        proc.stdout.close()
         timer.cancel()
 
         with self.cond:

@@ -49,6 +49,26 @@ def validate_input(value: object) -> str:
     return value
 
 
+MAX_COOKIES = 256 * 1024
+
+
+def validate_cookies(value: object) -> str | None:
+    """A Netscape cookies.txt sent with a job. None when there is none."""
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("cookies must be the text of a cookies.txt file")
+    if len(value) > MAX_COOKIES:
+        raise ValueError("cookies is too large")
+    if "\x00" in value:
+        raise ValueError("cookies must be text")
+    if "media-user-token" not in value:
+        raise ValueError(
+            "cookies must be an Apple Music cookies.txt with a media-user-token cookie"
+        )
+    return value if value.endswith("\n") else value + "\n"
+
+
 def seed_config(settings: Settings) -> bool:
     """Writes a starter config with container paths when there is none. gamdl fills in the rest."""
     path = settings.config_path

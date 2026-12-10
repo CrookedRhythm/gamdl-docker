@@ -282,6 +282,43 @@ class ServerTests(unittest.TestCase):
         _, health = self.call("GET", "/health")
         self.assertEqual(health["status"], "unconfigured")
 
+    def test_cookies_sent_with_a_job(self):
+        os.remove(self.dir / "cookies.txt")  # no login on the server side
+        cookies = "# Netscape HTTP Cookie File\n.music.apple.com\tTRUE\t/\tTRUE\t0\tmedia-user-token\tabc"
+        status, body = self.call(
+            "POST", "/jobs", {"url": ALBUM, "cookies": cookies, "wait": 10}
+        )
+        self.assertEqual(status, 202)
+        job = body["job"]
+        self.assertEqual(job["status"], "completed")
+        self.assertTrue(job["customCookies"])
+        calls = Path(self.settings.gamdl_bin + ".calls").read_text()
+        self.assertIn(
+            f"--cookies-path {self.dir / 'job-cookies' / job['id']}.txt", calls
+        )
+        # Deleted once the job is done, and never written to the history.
+        self.assertFalse((self.dir / "job-cookies" / f"{job['id']}.txt").exists())
+        self.assertNotIn("abc", (self.dir / "jobs.json").read_text())
+        status, body = self.call(
+            "POST", "/jobs", {"url": ALBUM, "cookies": "not cookies"}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("media-user-token", body["error"])
+        _, health = self.call("GET", "/health")
+        self.assertIn("cookies", health["features"])
+
+    def test_cookies_kept_for_queued_jobs_until_they_finish(self):
+        cookies = "x media-user-token y\n"
+        _, slow = self.call("POST", "/jobs", {"url": ALBUM + "?slow=1"})
+        _, queued = self.call("POST", "/jobs", {"url": ALBUM, "cookies": cookies})
+        path = self.dir / "job-cookies" / f"{queued['job']['id']}.txt"
+        self.assertEqual(path.read_text(), cookies)
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.call("DELETE", f"/jobs/{queued['job']['id']}")
+        self.wait_for(queued["job"]["id"], "cancelled")
+        self.assertFalse(path.exists())
+        self.call("DELETE", f"/jobs/{slow['job']['id']}")
+
     def test_token(self):
         self.stop()
         self.start(token="s3cret")
