@@ -39,7 +39,10 @@ def validate_input(value: object) -> str:
             raise ValueError("isrc: needs a 12-character ISRC, like isrc:USUM71703085")
         return "isrc:" + value[5:].upper()
     parts = urlsplit(value)
-    if parts.scheme != "https" or (parts.hostname or "").lower() not in APPLE_MUSIC_HOSTS:
+    if (
+        parts.scheme != "https"
+        or (parts.hostname or "").lower() not in APPLE_MUSIC_HOSTS
+    ):
         raise ValueError("url must be an https://music.apple.com link or isrc:CODE")
     if parts.username or parts.password or any(c.isspace() for c in value):
         raise ValueError("url is not a valid Apple Music link")
@@ -108,7 +111,12 @@ def auth_status(settings: Settings) -> AuthStatus:
                 "cookies",
                 True,
                 f"Using cookies from {settings.cookies_path}",
-                ("--auth-mode", "cookies", "--cookies-path", str(settings.cookies_path)),
+                (
+                    "--auth-mode",
+                    "cookies",
+                    "--cookies-path",
+                    str(settings.cookies_path),
+                ),
             )
         return AuthStatus(
             None,
@@ -117,7 +125,9 @@ def auth_status(settings: Settings) -> AuthStatus:
             f"or set auth.mode in {settings.config_path}.",
         )
     if mode not in AUTH_MODES:
-        return AuthStatus(str(mode), False, f"Unknown auth.mode {mode!r} in {settings.config_path}")
+        return AuthStatus(
+            str(mode), False, f"Unknown auth.mode {mode!r} in {settings.config_path}"
+        )
     if mode == "cookies":
         if not cookies.is_file():
             return AuthStatus(mode, False, f"Cookies file not found: {cookies}")
@@ -126,12 +136,24 @@ def auth_status(settings: Settings) -> AuthStatus:
         if not auth.get("media_user_token"):
             return AuthStatus(mode, False, "auth.media_user_token is empty")
         return AuthStatus(mode, True, "Using the configured media user token")
-    return AuthStatus(mode, True, f"Using the wrapper at {auth.get('wrapper_url') or 'http://127.0.0.1:8080'}")
+    return AuthStatus(
+        mode,
+        True,
+        f"Using the wrapper at {auth.get('wrapper_url') or 'http://127.0.0.1:8080'}",
+    )
 
 
-def build_command(settings: Settings, url: str, auth: AuthStatus, options: dict[str, Any]) -> list[str]:
+def build_command(
+    settings: Settings, url: str, auth: AuthStatus, options: dict[str, Any]
+) -> list[str]:
     """The gamdl command line for one job. `url` must have passed validate_input."""
-    cmd = [settings.gamdl_bin, "--config", str(settings.config_path), "rip", "--no-progress"]
+    cmd = [
+        settings.gamdl_bin,
+        "--config",
+        str(settings.config_path),
+        "rip",
+        "--no-progress",
+    ]
     cmd += ["--output-dir", str(settings.output_dir)]
     if settings.no_tracebacks:
         cmd.append("--no-tracebacks")
@@ -162,8 +184,12 @@ def validate_options(raw: object) -> dict[str, Any]:
     if artist is not None:
         if isinstance(artist, str):
             artist = [p.strip() for p in artist.split(",") if p.strip()]
-        if not isinstance(artist, list) or not all(isinstance(a, str) and ARTIST_CATEGORY_RE.match(a) for a in artist):
-            raise ValueError("artistAutoSelect must be a list of category names like main-albums")
+        if not isinstance(artist, list) or not all(
+            isinstance(a, str) and ARTIST_CATEGORY_RE.match(a) for a in artist
+        ):
+            raise ValueError(
+                "artistAutoSelect must be a list of category names like main-albums"
+            )
         out["artistAutoSelect"] = artist
     codec = raw.get("songCodec")
     if codec is not None:
@@ -188,14 +214,25 @@ def parse_summary(line: str) -> dict[str, int] | None:
     match = SUMMARY_RE.search(line)
     if not match:
         return None
-    keys = ("downloaded", "overwritten", "skipped", "failed", "finalizationFailed", "discovered")
+    keys = (
+        "downloaded",
+        "overwritten",
+        "skipped",
+        "failed",
+        "finalizationFailed",
+        "discovered",
+    )
     return dict(zip(keys, (int(g) for g in match.groups())))
 
 
 def gamdl_version(settings: Settings) -> str | None:
     try:
         out = subprocess.run(
-            [settings.gamdl_bin, "--version"], capture_output=True, text=True, timeout=30, check=False
+            [settings.gamdl_bin, "--version"],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         ).stdout
     except (OSError, subprocess.SubprocessError):
         return None

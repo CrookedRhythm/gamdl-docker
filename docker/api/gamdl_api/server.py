@@ -64,7 +64,11 @@ class Handler(BaseHTTPRequestHandler):
         if not token:
             return True
         header = self.headers.get("Authorization", "")
-        given = header[7:].strip() if header.lower().startswith("bearer ") else self.headers.get("X-Api-Key", "")
+        given = (
+            header[7:].strip()
+            if header.lower().startswith("bearer ")
+            else self.headers.get("X-Api-Key", "")
+        )
         return hmac.compare_digest(given.encode(), token.encode())
 
     def _body(self) -> dict[str, Any] | None:
@@ -125,7 +129,13 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._error(HTTPStatus.BAD_REQUEST, "limit must be a number")
         jobs = [j for j in self.app.store.list() if not status or j.status == status]
-        self._send(HTTPStatus.OK, {"jobs": [j.public(with_log=False) for j in jobs[:limit]], "total": len(jobs)})
+        self._send(
+            HTTPStatus.OK,
+            {
+                "jobs": [j.public(with_log=False) for j in jobs[:limit]],
+                "total": len(jobs),
+            },
+        )
 
     def _create(self, query: dict[str, list[str]]) -> None:
         body = self._body()
@@ -138,11 +148,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._error(HTTPStatus.BAD_REQUEST, str(exc))
         meta = body.get("meta") or {}
         if not isinstance(meta, dict) or len(json.dumps(meta)) > 4000:
-            return self._error(HTTPStatus.BAD_REQUEST, "meta must be a small JSON object")
+            return self._error(
+                HTTPStatus.BAD_REQUEST, "meta must be a small JSON object"
+            )
         try:
             wait = float(body.get("wait", query.get("wait", [0])[0]) or 0)
         except (TypeError, ValueError):
-            return self._error(HTTPStatus.BAD_REQUEST, "wait must be a number of seconds")
+            return self._error(
+                HTTPStatus.BAD_REQUEST, "wait must be a number of seconds"
+            )
         wait = max(0.0, min(MAX_WAIT, wait))
 
         auth = auth_status(self.app.settings)
@@ -155,7 +169,10 @@ class Handler(BaseHTTPRequestHandler):
             self.app.queue.wait(job.id, wait)
         with self.app.store.lock:
             data = job.public()
-        self._send(HTTPStatus.ACCEPTED if created else HTTPStatus.OK, {"ok": True, "created": created, "job": data})
+        self._send(
+            HTTPStatus.ACCEPTED if created else HTTPStatus.OK,
+            {"ok": True, "created": created, "job": data},
+        )
 
     def _get(self, job_id: str, query: dict[str, list[str]]) -> None:
         job = self.app.store.get(job_id)
@@ -164,7 +181,9 @@ class Handler(BaseHTTPRequestHandler):
         try:
             wait = max(0.0, min(MAX_WAIT, float(query.get("wait", [0])[0] or 0)))
         except ValueError:
-            return self._error(HTTPStatus.BAD_REQUEST, "wait must be a number of seconds")
+            return self._error(
+                HTTPStatus.BAD_REQUEST, "wait must be a number of seconds"
+            )
         if wait:
             self.app.queue.wait(job_id, wait)
         with self.app.store.lock:

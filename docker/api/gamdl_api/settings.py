@@ -71,7 +71,9 @@ class Settings:
             concurrency=_int("GAMDL_API_CONCURRENCY", 1),
             data_dir=data_dir,
             config_path=Path(os.environ.get("GAMDL_CONFIG") or data_dir / "config.yml"),
-            cookies_path=Path(os.environ.get("GAMDL_API_COOKIES_PATH") or data_dir / "cookies.txt"),
+            cookies_path=Path(
+                os.environ.get("GAMDL_API_COOKIES_PATH") or data_dir / "cookies.txt"
+            ),
             output_dir=Path(os.environ.get("GAMDL_API_OUTPUT_DIR", "/downloads")),
             job_timeout=_int("GAMDL_API_JOB_TIMEOUT", 6 * 3600),
             artist_auto_select=_list("GAMDL_API_ARTIST_AUTO_SELECT", "main-albums"),

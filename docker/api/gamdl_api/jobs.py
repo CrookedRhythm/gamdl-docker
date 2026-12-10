@@ -17,12 +17,20 @@ from typing import Any, Callable
 from .gamdl_config import AuthStatus, build_command, parse_summary
 from .settings import Settings
 
-QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED = "queued", "running", "completed", "failed", "cancelled"
+QUEUED, RUNNING, COMPLETED, FAILED, CANCELLED = (
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "cancelled",
+)
 ACTIVE = {QUEUED, RUNNING}
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    return (
+        datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    )
 
 
 @dataclass
@@ -74,7 +82,9 @@ class JobStore:
             if job.status == RUNNING:
                 # The container stopped mid-download; gamdl skips finished files, so run it again.
                 job.status, job.startedAt = QUEUED, None
-                job.log.append("[gamdl-api] restarted after the API stopped during this download")
+                job.log.append(
+                    "[gamdl-api] restarted after the API stopped during this download"
+                )
             self.jobs[job.id] = job
 
     def save(self) -> None:
@@ -108,11 +118,17 @@ class JobStore:
 
     def find_active(self, url: str) -> Job | None:
         with self.lock:
-            return next((j for j in self.jobs.values() if j.url == url and j.status in ACTIVE), None)
+            return next(
+                (j for j in self.jobs.values() if j.url == url and j.status in ACTIVE),
+                None,
+            )
 
     def queued(self) -> list[Job]:
         with self.lock:
-            return sorted((j for j in self.jobs.values() if j.status == QUEUED), key=lambda j: j.createdAt)
+            return sorted(
+                (j for j in self.jobs.values() if j.status == QUEUED),
+                key=lambda j: j.createdAt,
+            )
 
 
 class JobQueue:
@@ -137,7 +153,9 @@ class JobQueue:
 
     def start(self) -> None:
         for i in range(self.settings.concurrency):
-            thread = threading.Thread(target=self._worker, name=f"gamdl-worker-{i}", daemon=True)
+            thread = threading.Thread(
+                target=self._worker, name=f"gamdl-worker-{i}", daemon=True
+            )
             thread.start()
             self.threads.append(thread)
 
@@ -149,7 +167,9 @@ class JobQueue:
         for proc in procs:
             _terminate(proc)
 
-    def submit(self, url: str, options: dict[str, Any], meta: dict[str, Any]) -> tuple[Job, bool]:
+    def submit(
+        self, url: str, options: dict[str, Any], meta: dict[str, Any]
+    ) -> tuple[Job, bool]:
         """Queues a download. A link that is already queued or running returns that job instead."""
         with self.cond:
             existing = self.store.find_active(url)
@@ -191,11 +211,21 @@ class JobQueue:
     def counts(self) -> dict[str, int]:
         with self.cond:
             jobs = self.store.jobs.values()
-            return {"queued": sum(j.status == QUEUED for j in jobs), "running": sum(j.status == RUNNING for j in jobs)}
+            return {
+                "queued": sum(j.status == QUEUED for j in jobs),
+                "running": sum(j.status == RUNNING for j in jobs),
+            }
 
     # --- workers -------------------------------------------------------
 
-    def _finish(self, job: Job, status: str, *, error: str | None = None, exit_code: int | None = None) -> None:
+    def _finish(
+        self,
+        job: Job,
+        status: str,
+        *,
+        error: str | None = None,
+        exit_code: int | None = None,
+    ) -> None:
         job.status = status
         job.finishedAt = now()
         job.exitCode = exit_code
@@ -222,7 +252,9 @@ class JobQueue:
                 self._run(job)
             except Exception as exc:  # noqa: BLE001 - a broken job must not kill the worker
                 with self.cond:
-                    self._finish(job, FAILED, error=f"The API couldn't run gamdl: {exc}")
+                    self._finish(
+                        job, FAILED, error=f"The API couldn't run gamdl: {exc}"
+                    )
 
     def _run(self, job: Job) -> None:
         auth = self.auth()
@@ -290,7 +322,9 @@ class JobQueue:
                 self.store.save()
                 return
             if cancelled:
-                self._finish(job, CANCELLED, error="Cancelled while downloading.", exit_code=code)
+                self._finish(
+                    job, CANCELLED, error="Cancelled while downloading.", exit_code=code
+                )
             elif code == 0:
                 self._finish(job, COMPLETED, exit_code=code)
             else:
@@ -298,7 +332,8 @@ class JobQueue:
                 error = (
                     f"Stopped after the {self.settings.job_timeout}s time limit."
                     if timed_out
-                    else last_error or (tail[-1] if tail else f"gamdl exited with code {code}")
+                    else last_error
+                    or (tail[-1] if tail else f"gamdl exited with code {code}")
                 )
                 self._finish(job, FAILED, error=error, exit_code=code)
 

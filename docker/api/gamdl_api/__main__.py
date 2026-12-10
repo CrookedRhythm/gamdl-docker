@@ -16,7 +16,10 @@ def main() -> None:
     settings = Settings.from_env()
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     if seed_config(settings):
-        print(f"[gamdl-api] wrote a starter gamdl config to {settings.config_path}", flush=True)
+        print(
+            f"[gamdl-api] wrote a starter gamdl config to {settings.config_path}",
+            flush=True,
+        )
 
     app = App(settings, gamdl_version(settings))
     auth = auth_status(settings)
@@ -26,7 +29,10 @@ def main() -> None:
         flush=True,
     )
     if not settings.token:
-        print("[gamdl-api] GAMDL_API_TOKEN is not set: anyone who can reach this port can queue downloads", flush=True)
+        print(
+            "[gamdl-api] GAMDL_API_TOKEN is not set: anyone who can reach this port can queue downloads",
+            flush=True,
+        )
 
     server = make_server(app, settings.host, settings.port)
     app.queue.start()

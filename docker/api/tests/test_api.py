@@ -81,17 +81,34 @@ class ValidationTests(unittest.TestCase):
     def test_options(self):
         self.assertEqual(validate_options(None), {})
         self.assertEqual(
-            validate_options({"artistAutoSelect": "main-albums, singles-eps", "overwrite": True}),
+            validate_options(
+                {"artistAutoSelect": "main-albums, singles-eps", "overwrite": True}
+            ),
             {"artistAutoSelect": ["main-albums", "singles-eps"], "overwrite": True},
         )
-        for bad in [{"nope": 1}, {"songCodec": "--x"}, {"overwrite": "yes"}, {"artistAutoSelect": ["a b"]}, []]:
+        for bad in [
+            {"nope": 1},
+            {"songCodec": "--x"},
+            {"overwrite": "yes"},
+            {"artistAutoSelect": ["a b"]},
+            [],
+        ]:
             with self.assertRaises(ValueError, msg=bad):
                 validate_options(bad)
 
     def test_summary(self):
         self.assertEqual(
-            parse_summary("Finished: 1 downloaded, 2 overwritten, 3 skipped, 4 failed, 5 finalization failures (15 discovered)"),
-            {"downloaded": 1, "overwritten": 2, "skipped": 3, "failed": 4, "finalizationFailed": 5, "discovered": 15},
+            parse_summary(
+                "Finished: 1 downloaded, 2 overwritten, 3 skipped, 4 failed, 5 finalization failures (15 discovered)"
+            ),
+            {
+                "downloaded": 1,
+                "overwritten": 2,
+                "skipped": 3,
+                "failed": 4,
+                "finalizationFailed": 5,
+                "discovered": 15,
+            },
         )
         self.assertIsNone(parse_summary("Downloading..."))
 
@@ -122,15 +139,21 @@ class ConfigTests(unittest.TestCase):
         self.assertIn("--auth-mode", auth.args)
         (self.dir / "config.yml").write_text("auth:\n  mode: media-user-token\n")
         self.assertFalse(auth_status(self.settings).ready)
-        (self.dir / "config.yml").write_text("auth:\n  mode: wrapper\n  wrapper_url: http://wrapper:8080\n")
+        (self.dir / "config.yml").write_text(
+            "auth:\n  mode: wrapper\n  wrapper_url: http://wrapper:8080\n"
+        )
         auth = auth_status(self.settings)
         self.assertTrue(auth.ready)
         self.assertEqual(auth.args, ())
 
     def test_command(self):
         (self.dir / "cookies.txt").write_text("x")
-        cmd = build_command(self.settings, ALBUM, auth_status(self.settings), {"songCodec": "alac"})
-        self.assertEqual(cmd[:4], ["gamdl", "--config", str(self.dir / "config.yml"), "rip"])
+        cmd = build_command(
+            self.settings, ALBUM, auth_status(self.settings), {"songCodec": "alac"}
+        )
+        self.assertEqual(
+            cmd[:4], ["gamdl", "--config", str(self.dir / "config.yml"), "rip"]
+        )
         self.assertEqual(cmd[-2:], ["--", ALBUM])
         self.assertIn("--no-progress", cmd)
         self.assertIn("alac", cmd)
@@ -206,7 +229,9 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(body["auth"]["ready"])
 
     def test_download_completes_with_summary(self):
-        status, body = self.call("POST", "/jobs", {"url": ALBUM, "meta": {"requestId": "r1"}, "wait": 10})
+        status, body = self.call(
+            "POST", "/jobs", {"url": ALBUM, "meta": {"requestId": "r1"}, "wait": 10}
+        )
         self.assertEqual(status, 202)
         job = body["job"]
         self.assertEqual(job["status"], "completed")
@@ -242,7 +267,10 @@ class ServerTests(unittest.TestCase):
         _, queued = self.call("POST", "/jobs", {"url": ALBUM})
         self.wait_for(first["job"]["id"], "running")
         self.call("DELETE", f"/jobs/{queued['job']['id']}")
-        self.assertEqual(self.wait_for(queued["job"]["id"], "cancelled")["error"], "Cancelled before it started.")
+        self.assertEqual(
+            self.wait_for(queued["job"]["id"], "cancelled")["error"],
+            "Cancelled before it started.",
+        )
         self.call("DELETE", f"/jobs/{first['job']['id']}")
         self.wait_for(first["job"]["id"], "cancelled")
 
