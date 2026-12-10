@@ -17,7 +17,7 @@ import yaml
 
 from .settings import Settings
 
-APPLE_MUSIC_HOSTS = {"music.apple.com", "classical.music.apple.com", "beta.music.apple.com"}
+APPLE_MUSIC_HOSTS = {"music.apple.com", "classical.music.apple.com"}
 ISRC_RE = re.compile(r"^isrc:[A-Za-z]{2}[A-Za-z0-9]{3}\d{7}$")
 ARTIST_CATEGORY_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 AUTH_MODES = {"wrapper", "cookies", "media-user-token"}
