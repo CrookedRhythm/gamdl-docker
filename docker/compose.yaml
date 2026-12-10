@@ -1,0 +1,25 @@
+# gamdl HTTP API. From the repository root:  docker compose -f docker/compose.yaml up -d
+# Or copy this file anywhere and use the published image only.
+services:
+  gamdl:
+    image: ghcr.io/crookedrhythm/gamdl-docker:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: gamdl
+    restart: unless-stopped
+    # Run as your own user so downloaded files belong to you (both folders must be writable by it).
+    # user: "1000:1000"
+    environment:
+      # Required by anything other than a private network: callers send "Authorization: Bearer <token>".
+      GAMDL_API_TOKEN: change-me
+      # GAMDL_API_CONCURRENCY: "1"                 # downloads at once
+      # GAMDL_API_ARTIST_AUTO_SELECT: main-albums  # what an artist link downloads
+      # GAMDL_API_JOB_TIMEOUT: "21600"             # seconds before a download is stopped
+    volumes:
+      # config.yml, cookies.txt, jobs.json and gamdl's media database.
+      - ./config:/config
+      # Point this at your Navidrome/Jellyfin music folder.
+      - ./downloads:/downloads
+    ports:
+      - "8000:8000"
